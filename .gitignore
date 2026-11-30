@@ -51,6 +51,7 @@ mono_crash.*
 # Unity memory captures / recordings
 **/[Mm]emoryCaptures/
 **/[Rr]ecordings/
+Term Project/ProfilerCaptures/
 
 # Asset Store / generated plugins
 **/[Aa]ssets/Plugins/Editor/JetBrains*
