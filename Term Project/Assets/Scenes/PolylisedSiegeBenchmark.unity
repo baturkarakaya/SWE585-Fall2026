@@ -20796,6 +20796,8 @@ MonoBehaviour:
   fragmentLaunchVelocity: {x: 0, y: 1.2, z: -5}
   wallMaterial: {fileID: 2100000, guid: 5a7afbd0918cfce408706782d959cec5, type: 2}
   captureSeconds: 3
+  preventFragmentSleeping: 0
+  reportSleepingFragments: 0
 --- !u!4 &433977920
 Transform:
   m_ObjectHideFlags: 0

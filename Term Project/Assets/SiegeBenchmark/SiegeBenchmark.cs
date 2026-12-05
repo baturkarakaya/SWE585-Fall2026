@@ -28,6 +28,12 @@ namespace Swe585.Siege
         [Header("Pilot capture")]
         [SerializeField, Min(0.1f)] private float captureSeconds = 3f;
 
+        [Header("Sleeping experiment")]
+        [Tooltip("Set activated fragments' sleep threshold to zero for a comparison run.")]
+        [SerializeField] private bool preventFragmentSleeping;
+        [Tooltip("Count sleeping fragments once, after the timed capture finishes.")]
+        [SerializeField] private bool reportSleepingFragments;
+
         private readonly List<float> frameTimesMs = new(4096);
         private Rigidbody[] blocks;
         private Vector3[] initialPositions;
@@ -44,6 +50,7 @@ namespace Swe585.Siege
         private bool capturing;
         private int impactFrame;
         private float capturedSeconds;
+        private bool trialPreventsSleeping;
 
         private void Awake()
         {
@@ -185,10 +192,15 @@ namespace Swe585.Siege
             {
                 wallHit = true;
                 cannonball.useGravity = true;
+                trialPreventsSleeping = preventFragmentSleeping;
                 activatedCount = Mathf.Clamp(fragmentsPerImpact, 0, blocks.Length);
                 for (int index = 0; index < activatedCount; index++)
                 {
                     var body = blocks[activationOrder[index]];
+                    if (trialPreventsSleeping)
+                    {
+                        body.sleepThreshold = 0f;
+                    }
                     body.isKinematic = false;
                     // A fixed push makes the pilot visibly open a gap for every nonzero load.
                     body.linearVelocity = transform.TransformDirection(fragmentLaunchVelocity);
@@ -222,6 +234,17 @@ namespace Swe585.Siege
                     $"{sampleCount} frames in {capturedSeconds:F2} s | " +
                     $"mean {averageMs:F2} ms | p95 {frameTimesMs[p95Index]:F2} ms | " +
                     $"mean FPS {1000f / averageMs:F1}", this);
+                if (reportSleepingFragments)
+                {
+                    int sleeping = 0;
+                    for (int index = 0; index < activatedCount; index++)
+                    {
+                        if (blocks[activationOrder[index]].IsSleeping()) sleeping++;
+                    }
+                    Debug.Log($"Siege sleeping | mode {(trialPreventsSleeping ? "threshold zero" : "default")} | " +
+                        $"after {capturedSeconds:F2} s | sleeping {sleeping}/{activatedCount} | " +
+                        $"awake {activatedCount - sleeping}/{activatedCount}", this);
+                }
             }
         }
 
@@ -237,6 +260,10 @@ namespace Swe585.Siege
                     body.linearVelocity = Vector3.zero;
                     body.angularVelocity = Vector3.zero;
                     body.isKinematic = true;
+                    if (trialPreventsSleeping)
+                    {
+                        body.sleepThreshold = Physics.sleepThreshold;
+                    }
                     body.position = initialPositions[blockIndex];
                     body.rotation = wallRoot.rotation;
                 }
