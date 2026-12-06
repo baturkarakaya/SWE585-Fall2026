@@ -25,6 +25,11 @@ namespace Swe585.Siege
         [SerializeField] private Vector3 fragmentLaunchVelocity = new(0f, 0f, 3f);
         [SerializeField] private Material wallMaterial = null;
 
+        [Header("Projectile")]
+        [SerializeField] private CollisionDetectionMode projectileCollisionMode = CollisionDetectionMode.ContinuousDynamic;
+        [SerializeField, Range(1, 21)] private int projectilesPerVolley = 1;
+        [SerializeField, Min(0.5f)] private float projectileSpacing = 0.8f;
+
         [Header("Pilot capture")]
         [SerializeField, Min(0.1f)] private float captureSeconds = 3f;
 
@@ -35,11 +40,15 @@ namespace Swe585.Siege
         [SerializeField] private bool reportSleepingFragments;
 
         private readonly List<float> frameTimesMs = new(4096);
+        private readonly HashSet<Rigidbody> projectilesThatHitWall = new();
         private Rigidbody[] blocks;
         private Vector3[] initialPositions;
         private int[] activationOrder;
+        private bool[] activeBlocks;
+        private int[] faceOrder;
+        private Vector2 impactPositionOnWall;
         private Transform wallRoot;
-        private Rigidbody cannonball;
+        private Rigidbody[] cannonballs;
         private Vector3 impactTarget;
         private Vector3 launchPosition;
         private int activatedCount;
@@ -55,7 +64,7 @@ namespace Swe585.Siege
         private void Awake()
         {
             BuildWall();
-            BuildCannonball();
+            BuildCannonballs();
         }
 
         private void Update()
@@ -101,6 +110,9 @@ namespace Swe585.Siege
             blocks = new Rigidbody[columns * rows * depthLayers];
             initialPositions = new Vector3[blocks.Length];
             activationOrder = new int[blocks.Length];
+            activeBlocks = new bool[blocks.Length];
+            faceOrder = new int[columns * rows];
+            for (int cell = 0; cell < faceOrder.Length; cell++) faceOrder[cell] = cell;
             for (int index = 0; index < blocks.Length; index++)
             {
                 int faceCell = index / depthLayers;
@@ -127,13 +139,11 @@ namespace Swe585.Siege
                 body.isKinematic = true;
                 blocks[index] = body;
                 initialPositions[index] = body.position;
-                activationOrder[index] = index;
             }
 
             int centerBlock = ((rows / 2) * columns + columns / 2) * depthLayers;
             impactTarget = initialPositions[centerBlock];
             launchPosition = impactTarget - transform.forward * 10f;
-            Array.Sort(activationOrder, CompareDistanceToTarget);
         }
 
         private int CompareDistanceToTarget(int first, int second)
@@ -144,27 +154,37 @@ namespace Swe585.Siege
             return comparison == 0 ? first.CompareTo(second) : comparison;
         }
 
-        private float FaceDistance(int index)
+        private float FaceDistance(int cell)
         {
             // Rank the entire depth of each section together so a hit can open a breach.
-            int cell = index / depthLayers;
-            float x = (cell % columns - columns / 2) * (wallWidth / columns);
-            float y = (cell / columns - rows / 2) * (wallHeight / rows);
+            float x = -wallWidth * 0.5f + (cell % columns + 0.5f) * (wallWidth / columns) - impactPositionOnWall.x;
+            float y = (cell / columns + 0.5f) * (wallHeight / rows) - impactPositionOnWall.y;
             return x * x + y * y;
         }
 
-        private void BuildCannonball()
+        private Vector3 ProjectileLaunchPosition(int index)
         {
-            var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            ball.name = "Cannonball";
-            ball.transform.SetParent(transform, false);
-            ball.transform.position = launchPosition;
-            ball.transform.localScale = Vector3.one * 0.4f;
-            cannonball = ball.AddComponent<Rigidbody>();
-            cannonball.mass = 4f;
-            cannonball.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            ball.AddComponent<SiegeProjectile>().Initialize(this);
-            ball.SetActive(false);
+            float offset = (index - (cannonballs.Length - 1) * 0.5f) * projectileSpacing;
+            return launchPosition + transform.right * offset;
+        }
+
+        private void BuildCannonballs()
+        {
+            cannonballs = new Rigidbody[Mathf.Clamp(projectilesPerVolley, 1, 21)];
+            for (int index = 0; index < cannonballs.Length; index++)
+            {
+                var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                ball.name = $"Cannonball {index + 1}";
+                ball.transform.SetParent(transform, false);
+                ball.transform.position = ProjectileLaunchPosition(index);
+                ball.transform.localScale = Vector3.one * 0.4f;
+                var body = ball.AddComponent<Rigidbody>();
+                body.mass = 4f;
+                body.collisionDetectionMode = projectileCollisionMode;
+                cannonballs[index] = body;
+                ball.AddComponent<SiegeProjectile>().Initialize(this, body);
+                ball.SetActive(false);
+            }
         }
 
         private void Fire()
@@ -172,44 +192,67 @@ namespace Swe585.Siege
             using (FireMarker.Auto())
             {
                 shotFired = true;
-                cannonball.transform.SetPositionAndRotation(launchPosition, Quaternion.identity);
-                cannonball.gameObject.SetActive(true);
-                cannonball.useGravity = false;
-                cannonball.angularVelocity = Vector3.zero;
-                cannonball.linearVelocity = transform.forward * 20f;
+                projectilesThatHitWall.Clear();
+                for (int index = 0; index < cannonballs.Length; index++)
+                {
+                    var ball = cannonballs[index];
+                    ball.transform.SetPositionAndRotation(ProjectileLaunchPosition(index), Quaternion.identity);
+                    ball.gameObject.SetActive(true);
+                    ball.useGravity = false;
+                    ball.angularVelocity = Vector3.zero;
+                    ball.linearVelocity = transform.forward * 20f;
+                }
             }
         }
 
-        internal void OnProjectileCollision(Collision collision)
+        internal void OnProjectileCollision(Collision collision, Rigidbody projectile)
         {
             var targetBody = collision.rigidbody;
-            if (wallHit || targetBody == null || targetBody.transform.parent != wallRoot)
+            if (targetBody == null || targetBody.transform.parent != wallRoot)
             {
                 return;
             }
 
+            if (!projectilesThatHitWall.Add(projectile)) return;
+            projectile.useGravity = true;
+
             using (ImpactMarker.Auto())
             {
-                wallHit = true;
-                cannonball.useGravity = true;
-                trialPreventsSleeping = preventFragmentSleeping;
-                activatedCount = Mathf.Clamp(fragmentsPerImpact, 0, blocks.Length);
-                for (int index = 0; index < activatedCount; index++)
+                bool firstImpact = !wallHit;
+                if (firstImpact)
                 {
-                    var body = blocks[activationOrder[index]];
-                    if (trialPreventsSleeping)
-                    {
-                        body.sleepThreshold = 0f;
-                    }
-                    body.isKinematic = false;
-                    // A fixed push makes the pilot visibly open a gap for every nonzero load.
-                    body.linearVelocity = transform.TransformDirection(fragmentLaunchVelocity);
+                    wallHit = true;
+                    trialPreventsSleeping = preventFragmentSleeping;
                 }
 
-                impactFrame = Time.frameCount;
-                capturedSeconds = 0f;
-                frameTimesMs.Clear();
-                capturing = true;
+                Vector3 contact = transform.InverseTransformPoint(collision.GetContact(0).point);
+                impactPositionOnWall = new Vector2(contact.x, contact.y);
+                Array.Sort(faceOrder, CompareDistanceToTarget);
+                int remaining = Mathf.Min(Mathf.Max(fragmentsPerImpact, 0), blocks.Length - activatedCount);
+                for (int cellIndex = 0; cellIndex < faceOrder.Length && remaining > 0; cellIndex++)
+                {
+                    int firstBlock = faceOrder[cellIndex] * depthLayers;
+                    for (int layer = 0; layer < depthLayers && remaining > 0; layer++)
+                    {
+                        int blockIndex = firstBlock + layer;
+                        if (activeBlocks[blockIndex]) continue;
+                        activeBlocks[blockIndex] = true;
+                        activationOrder[activatedCount++] = blockIndex;
+                        var body = blocks[blockIndex];
+                        if (trialPreventsSleeping) body.sleepThreshold = 0f;
+                        body.isKinematic = false;
+                        body.linearVelocity = transform.TransformDirection(fragmentLaunchVelocity);
+                        remaining--;
+                    }
+                }
+
+                if (firstImpact)
+                {
+                    impactFrame = Time.frameCount;
+                    capturedSeconds = 0f;
+                    frameTimesMs.Clear();
+                    capturing = true;
+                }
             }
         }
 
@@ -233,7 +276,8 @@ namespace Swe585.Siege
                 Debug.Log($"Siege pilot | activated {activatedCount}/{blocks.Length} blocks | " +
                     $"{sampleCount} frames in {capturedSeconds:F2} s | " +
                     $"mean {averageMs:F2} ms | p95 {frameTimesMs[p95Index]:F2} ms | " +
-                    $"mean FPS {1000f / averageMs:F1}", this);
+                    $"mean FPS {1000f / averageMs:F1} | projectile collision {cannonballs[0].collisionDetectionMode} | " +
+                    $"volley {cannonballs.Length} | wall hits {projectilesThatHitWall.Count}/{cannonballs.Length}", this);
                 if (reportSleepingFragments)
                 {
                     int sleeping = 0;
@@ -252,10 +296,15 @@ namespace Swe585.Siege
         {
             using (ResetMarker.Auto())
             {
-                cannonball.gameObject.SetActive(false);
+                foreach (var ball in cannonballs)
+                {
+                    ball.gameObject.SetActive(false);
+                }
+                projectilesThatHitWall.Clear();
                 for (int index = 0; index < activatedCount; index++)
                 {
                     int blockIndex = activationOrder[index];
+                    activeBlocks[blockIndex] = false;
                     var body = blocks[blockIndex];
                     body.linearVelocity = Vector3.zero;
                     body.angularVelocity = Vector3.zero;
