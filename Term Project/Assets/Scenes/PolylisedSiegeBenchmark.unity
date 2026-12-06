@@ -20787,7 +20787,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Swe585.Siege.SiegeBenchmark
   columns: 80
   rows: 24
-  fragmentsPerImpact: 384
+  fragmentsPerImpact: 4608
   wallWidth: 49.980003
   wallHeight: 19.61
   wallDepth: 5.8999634
@@ -20796,11 +20796,14 @@ MonoBehaviour:
   fragmentLaunchVelocity: {x: 0, y: 1.2, z: -5}
   wallMaterial: {fileID: 2100000, guid: 5a7afbd0918cfce408706782d959cec5, type: 2}
   projectileCollisionMode: 2
-  projectilesPerVolley: 10
+  projectilesPerVolley: 1
   projectileSpacing: 3
-  captureSeconds: 10
+  volleyCount: 1
+  volleyInterval: 2
+  captureSeconds: 20
   preventFragmentSleeping: 0
-  reportSleepingFragments: 0
+  reportSleepingFragments: 1
+  disableDebrisSelfCollision: 0
 --- !u!4 &433977920
 Transform:
   m_ObjectHideFlags: 0

@@ -29,6 +29,9 @@ namespace Swe585.Siege
         [SerializeField] private CollisionDetectionMode projectileCollisionMode = CollisionDetectionMode.ContinuousDynamic;
         [SerializeField, Range(1, 21)] private int projectilesPerVolley = 1;
         [SerializeField, Min(0.5f)] private float projectileSpacing = 0.8f;
+        [SerializeField, Range(1, 5)] private int volleyCount = 1;
+        [Tooltip("Time between automatic volleys, in game seconds.")]
+        [SerializeField, Min(0.02f)] private float volleyInterval = 1f;
 
         [Header("Pilot capture")]
         [SerializeField, Min(0.1f)] private float captureSeconds = 3f;
@@ -38,6 +41,10 @@ namespace Swe585.Siege
         [SerializeField] private bool preventFragmentSleeping;
         [Tooltip("Count sleeping fragments once, after the timed capture finishes.")]
         [SerializeField] private bool reportSleepingFragments;
+
+        [Header("Debris collision experiment")]
+        [Tooltip("Disable collisions between activated debris pieces. Debris still collides with the ground and intact wall.")]
+        [SerializeField] private bool disableDebrisSelfCollision;
 
         private readonly List<float> frameTimesMs = new(4096);
         private readonly HashSet<Rigidbody> projectilesThatHitWall = new();
@@ -60,11 +67,42 @@ namespace Swe585.Siege
         private int impactFrame;
         private float capturedSeconds;
         private bool trialPreventsSleeping;
+        private int volleySize;
+        private int plannedVolleys;
+        private int volleysFired;
+        private float scheduledVolleyInterval;
+        private double nextVolleyTime;
+        private int debrisLayer = -1;
+        private bool debrisFilteringActive;
+        private bool previousDebrisLayerIgnore;
 
         private void Awake()
         {
+            ConfigureDebrisCollision();
             BuildWall();
             BuildCannonballs();
+        }
+
+        private void ConfigureDebrisCollision()
+        {
+            if (!disableDebrisSelfCollision) return;
+
+            debrisLayer = LayerMask.NameToLayer("SiegeDebris");
+            if (debrisLayer < 0)
+            {
+                Debug.LogWarning("SiegeDebris layer is missing; debris collision filtering is disabled.", this);
+                return;
+            }
+
+            previousDebrisLayerIgnore = Physics.GetIgnoreLayerCollision(debrisLayer, debrisLayer);
+            Physics.IgnoreLayerCollision(debrisLayer, debrisLayer, true);
+            debrisFilteringActive = true;
+        }
+
+        private void OnDestroy()
+        {
+            if (debrisFilteringActive)
+                Physics.IgnoreLayerCollision(debrisLayer, debrisLayer, previousDebrisLayerIgnore);
         }
 
         private void Update()
@@ -91,6 +129,10 @@ namespace Swe585.Siege
             else if (fireRequested && !shotFired)
             {
                 Fire();
+            }
+            else if (shotFired && volleysFired < plannedVolleys && Time.fixedTimeAsDouble >= nextVolleyTime)
+            {
+                FireVolley();
             }
 
             fireRequested = false;
@@ -164,13 +206,17 @@ namespace Swe585.Siege
 
         private Vector3 ProjectileLaunchPosition(int index)
         {
-            float offset = (index - (cannonballs.Length - 1) * 0.5f) * projectileSpacing;
+            int indexWithinVolley = index % volleySize;
+            float offset = (indexWithinVolley - (volleySize - 1) * 0.5f) * projectileSpacing;
             return launchPosition + transform.right * offset;
         }
 
         private void BuildCannonballs()
         {
-            cannonballs = new Rigidbody[Mathf.Clamp(projectilesPerVolley, 1, 21)];
+            volleySize = Mathf.Clamp(projectilesPerVolley, 1, 21);
+            plannedVolleys = Mathf.Clamp(volleyCount, 1, 5);
+            scheduledVolleyInterval = Mathf.Max(0.02f, volleyInterval);
+            cannonballs = new Rigidbody[volleySize * plannedVolleys];
             for (int index = 0; index < cannonballs.Length; index++)
             {
                 var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -189,11 +235,17 @@ namespace Swe585.Siege
 
         private void Fire()
         {
+            shotFired = true;
+            projectilesThatHitWall.Clear();
+            FireVolley();
+        }
+
+        private void FireVolley()
+        {
             using (FireMarker.Auto())
             {
-                shotFired = true;
-                projectilesThatHitWall.Clear();
-                for (int index = 0; index < cannonballs.Length; index++)
+                int start = volleysFired * volleySize;
+                for (int index = start; index < start + volleySize; index++)
                 {
                     var ball = cannonballs[index];
                     ball.transform.SetPositionAndRotation(ProjectileLaunchPosition(index), Quaternion.identity);
@@ -202,6 +254,8 @@ namespace Swe585.Siege
                     ball.angularVelocity = Vector3.zero;
                     ball.linearVelocity = transform.forward * 20f;
                 }
+                volleysFired++;
+                nextVolleyTime = Time.fixedTimeAsDouble + scheduledVolleyInterval;
             }
         }
 
@@ -239,6 +293,7 @@ namespace Swe585.Siege
                         activeBlocks[blockIndex] = true;
                         activationOrder[activatedCount++] = blockIndex;
                         var body = blocks[blockIndex];
+                        if (debrisFilteringActive) body.gameObject.layer = debrisLayer;
                         if (trialPreventsSleeping) body.sleepThreshold = 0f;
                         body.isKinematic = false;
                         body.linearVelocity = transform.TransformDirection(fragmentLaunchVelocity);
@@ -277,7 +332,10 @@ namespace Swe585.Siege
                     $"{sampleCount} frames in {capturedSeconds:F2} s | " +
                     $"mean {averageMs:F2} ms | p95 {frameTimesMs[p95Index]:F2} ms | " +
                     $"mean FPS {1000f / averageMs:F1} | projectile collision {cannonballs[0].collisionDetectionMode} | " +
-                    $"volley {cannonballs.Length} | wall hits {projectilesThatHitWall.Count}/{cannonballs.Length}", this);
+                    $"projectiles per volley {volleySize} | volleys fired {volleysFired}/{plannedVolleys} | " +
+                    $"volley interval {scheduledVolleyInterval:F2} s (game time) | " +
+                    $"debris self collision {(debrisFilteringActive ? "disabled" : "enabled")} | " +
+                    $"wall hits {projectilesThatHitWall.Count}/{volleysFired * volleySize}", this);
                 if (reportSleepingFragments)
                 {
                     int sleeping = 0;
@@ -306,6 +364,7 @@ namespace Swe585.Siege
                     int blockIndex = activationOrder[index];
                     activeBlocks[blockIndex] = false;
                     var body = blocks[blockIndex];
+                    if (debrisFilteringActive) body.gameObject.layer = 0;
                     body.linearVelocity = Vector3.zero;
                     body.angularVelocity = Vector3.zero;
                     body.isKinematic = true;
@@ -318,6 +377,7 @@ namespace Swe585.Siege
                 }
 
                 activatedCount = 0;
+                volleysFired = 0;
                 shotFired = false;
                 wallHit = false;
                 capturing = false;
