@@ -62,3 +62,4 @@ Thumbs.db
 
 # Visual Studio configuration
 .vsconfig
+*.raw

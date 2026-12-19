@@ -135,7 +135,6 @@ namespace Swe585.Siege
             settings.FindProperty("wallDepth").floatValue = bounds.size.z;
             settings.FindProperty("depthLayers").intValue = 7;
             settings.FindProperty("staggerBrickRows").boolValue = true;
-            settings.FindProperty("fragmentLaunchVelocity").vector3Value = new Vector3(0f, 1.2f, -5f);
             settings.ApplyModifiedProperties();
 
             var floor = GameObject.Find("Benchmark Ground");

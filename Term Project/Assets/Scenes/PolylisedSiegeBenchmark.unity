@@ -8957,15 +8957,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 4413324714916812, guid: 193b5b75d0e6d874a87f6fdfa58d121d, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 35.77
+      value: 36
       objectReference: {fileID: 0}
     - target: {fileID: 4413324714916812, guid: 193b5b75d0e6d874a87f6fdfa58d121d, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -25.19
+      value: -25.5
       objectReference: {fileID: 0}
     - target: {fileID: 4413324714916812, guid: 193b5b75d0e6d874a87f6fdfa58d121d, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 265.13
+      value: 265.1
       objectReference: {fileID: 0}
     - target: {fileID: 4413324714916812, guid: 193b5b75d0e6d874a87f6fdfa58d121d, type: 3}
       propertyPath: m_LocalRotation.w
@@ -20787,23 +20787,34 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Swe585.Siege.SiegeBenchmark
   columns: 80
   rows: 24
-  fragmentsPerImpact: 4608
   wallWidth: 49.980003
   wallHeight: 19.61
   wallDepth: 5.8999634
   depthLayers: 7
   staggerBrickRows: 1
-  fragmentLaunchVelocity: {x: 0, y: 1.2, z: -5}
+  anchorBottomRow: 1
+  buttressCount: 2
+  brickMass: 1
+  brickDynamicFriction: 0.8
+  brickStaticFriction: 0.85
+  brickBounciness: 0.05
+  brickColliderMode: 0
+  compoundColliderParts: 2
+  brickInterpolation: 0
+  brickSleepThreshold: 0.005
   wallMaterial: {fileID: 2100000, guid: 5a7afbd0918cfce408706782d959cec5, type: 2}
   projectileCollisionMode: 2
+  projectileColliderMode: 0
+  cannonballDiameter: 3
+  cannonballMass: 40
+  cannonballSpeed: 250
   projectilesPerVolley: 1
-  projectileSpacing: 3
+  projectileSpacing: 10.5
   volleyCount: 1
   volleyInterval: 2
   captureSeconds: 20
-  preventFragmentSleeping: 0
+  preventSleepingAfterImpact: 0
   reportSleepingFragments: 1
-  disableDebrisSelfCollision: 0
 --- !u!4 &433977920
 Transform:
   m_ObjectHideFlags: 0
@@ -55762,6 +55773,58 @@ Transform:
   m_CorrespondingSourceObject: {fileID: 4384415686525662, guid: aebefcf320a8e1e47ae980463ac7e0e2, type: 3}
   m_PrefabInstance: {fileID: 1205370138}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1205813243
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1205813245}
+  - component: {fileID: 1205813244}
+  m_Layer: 0
+  m_Name: Siege Experiment Runner
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!114 &1205813244
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205813243}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5826f4c62ff76e049abab6eca800d25a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Swe585.Siege.SiegeExperimentRunner
+  benchmark: {fileID: 433977919}
+  startOnPlay: 0
+  repetitions: 3
+  captureSecondsOverride: 20
+  settleBeforeFireSeconds: 0.3
+  waitBetweenRunsSeconds: 0.5
+  impactTimeoutSeconds: 10
+  captureKeyProfilerRawFiles: 1
+--- !u!4 &1205813245
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1205813243}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1206333889
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -100401,3 +100464,4 @@ SceneRoots:
   - {fileID: 147515183}
   - {fileID: 433977920}
   - {fileID: 2099204671}
+  - {fileID: 1205813245}
