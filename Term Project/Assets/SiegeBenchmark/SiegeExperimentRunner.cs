@@ -211,7 +211,7 @@ namespace Swe585.Siege
             // 1. Wall Scale (Total Blocks)
             var c = baseline; c.columns = 40; c.rows = 12; c.depthLayers = 4;
             AddCase("WallScale", "Low_1920", c);
-            AddCase("WallScale", "Default_13440", baseline);
+            AddCase("WallScale", $"Default_{baseline.columns * baseline.rows * baseline.depthLayers}", baseline);
             c = baseline; c.columns = 96; c.rows = 28; c.depthLayers = 8;
             AddCase("WallScale", "High_21504", c, saveProfiler: true);
 

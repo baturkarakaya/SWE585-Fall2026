@@ -20785,12 +20785,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 55850d98e9909774393454e02b52f9f9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Swe585.Siege.SiegeBenchmark
-  columns: 80
-  rows: 24
+  columns: 72
+  rows: 20
   wallWidth: 49.980003
   wallHeight: 19.61
   wallDepth: 5.8999634
-  depthLayers: 7
+  depthLayers: 6
   staggerBrickRows: 1
   anchorBottomRow: 1
   buttressCount: 2
@@ -55809,7 +55809,7 @@ MonoBehaviour:
   settleBeforeFireSeconds: 0.3
   waitBetweenRunsSeconds: 0.5
   impactTimeoutSeconds: 10
-  captureKeyProfilerRawFiles: 1
+  captureKeyProfilerRawFiles: 0
 --- !u!4 &1205813245
 Transform:
   m_ObjectHideFlags: 0
