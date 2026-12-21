@@ -1,29 +1,67 @@
-# SWE 585 Term Project
+# SWE585: Game Programming — Term Project
 
-This Unity project measures the cost of activating and simulating brick fragments in a siege scene.
+Physics performance benchmark of a large-scale destructible siege wall in **Unity 6000.3.25f1**. The scene replaces scripted brick motion with fully dynamic rigid-body physics to measure how wall geometry, collider complexity, projectile parameters, and solver settings affect frame time, physics CPU cost, garbage collection, and sleeping behavior.
 
-## Open the project
+## Environment & Hardware
 
-1. In Unity Hub, select **Add project from disk** and choose the **Term Project** directory.
-2. Use Unity **6000.3.25f1**. Let Unity finish importing the project and resolving its packages.
-3. If the city models are missing, use **Window → Package Manager → My Assets** to download and import [Polylised – Medieval Desert City](https://assetstore.unity.com/packages/3d/environments/historic/polylised-medieval-desert-city-94557) version **1.0** into its original asset folder.
-4. Open **SWE 585 → Open Polylised City Benchmark** or double-click `Assets/Scenes/PolylisedSiegeBenchmark.unity` in the Project window.
+- **Engine:** Unity `6000.3.25f1`
+- **Branch:** `term-project`
+- **Test System:** 13th Gen Intel Core i7-13650HX (2.60 GHz), 16.0 GB RAM (15.7 GB usable), NVIDIA GeForce RTX 4070 Laptop GPU (8 GB) with Intel UHD Graphics (128 MB)
+- **Unity Physics Defaults:** `Fixed Timestep = 0.02 s` (50 Hz), `Maximum Allowed Timestep = 0.333 s`, `Solver Iterations = 6`, `Solver Velocity Iterations = 1`, `Sleep Threshold = 0.005`, `Gravity = (0, -9.81, 0) m/s²`
 
-## Run the benchmark
+## Opening the Project
 
-Press **Play**, then focus the **Game** tab. Press **Space** to fire and **R** to reset the wall. Set **Fragments Per Impact** on the **Siege Benchmark** object in the Inspector to change how many bricks activate on a hit.
+1. In Unity Hub, choose **Add project from disk** and select the `Term Project` directory.
+2. Open with **Unity 6000.3.25f1** and wait for package import to finish.
+3. If the city models are missing, download and import [Polylised – Medieval Desert City](https://assetstore.unity.com/packages/3d/environments/historic/polylised-medieval-desert-city-94557) (version **1.0**) via **Window → Package Manager → My Assets**.
+4. Open `Assets/Scenes/PolylisedSiegeBenchmark.unity`.
 
-The wall is pre-fractured: on each projectile's first collision with a wall block, the script activates up to the configured number of previously inactive fragments near the impact and gives them a fixed initial velocity. The fragment count is a controlled workload, not a physical estimate of masonry damage.
+## Wall Architecture
 
-Set the following fields on **Siege Benchmark** before entering Play mode:
+The wall uses **Method 1 (Static Bottom Row + Vertical Buttresses)**:
 
-- **Columns**, **Rows**, and **Depth Layers** control the total number of blocks; the wall's overall dimensions remain fixed.
-- **Projectile Collision Mode**, **Projectiles Per Volley**, and **Projectile Spacing** control the projectile setup.
-- **Volley Count** and **Volley Interval** control how many volleys are fired automatically and the interval between them in game time. The default count is one.
-- **Capture Seconds** sets the duration of the frame timing summary, which starts after the first wall impact. The impact frame itself is excluded.
-- **Prevent Fragment Sleeping** sets activated fragments' sleep threshold to zero for a comparison run. **Report Sleeping Fragments** reports how many activated fragments are sleeping when the capture ends.
-- **Disable Debris Self Collision** filters collisions between activated debris pieces using the `SiegeDebris` layer. Debris can still collide with the ground, intact wall, and projectiles. Pieces may overlap instead of forming a physically stacked pile.
+- **Baseline size:** `72 × 20 × 6 = 8,640` bricks (`49.98 × 19.61 × 5.90 m`)
+- **Dynamic bricks:** `7,752`
+- **Static support bricks:** `888` (anchored bottom row + `2` static vertical buttresses dividing the wall into `3` independent panels of ~2,584 bricks each)
+- **Default projectile:** Sphere cannonball (`Ø3.0 m`, `40 kg`, `250 m/s`, `ContinuousDynamic` collision detection)
 
-The Console summary includes the number of activated blocks, mean and 95th-percentile frame times, mean FPS, projectile collision mode, volley information, debris collision mode, and the number of projectiles that hit the wall. A shot that misses all wall blocks does not start a capture or produce a timing summary.
+This keeps collapse physics realistic in the struck section while preventing a single hit from waking up the entire wall.
 
-To profile the scene, open **Window → Analysis → Profiler** and select **Play Mode**. In **CPU Usage**, `Siege.Fire` marks each volley, `Siege.ActivateFragments` marks fragment activation at each impact, and `FixedUpdate.PhysicsFixedUpdate` marks physics updates. Compare captures using the same scene, resolution, quality, capture period, and Profiler settings; the total frame time also includes non-physics work.
+## Running Benchmarks
+
+### Manual Run
+1. Select `SiegeBenchmark` in the scene Hierarchy and make sure **Start On Play** is disabled on `SiegeExperimentRunner`.
+2. Press **Play**, focus the **Game** tab, press **Space** to fire, and **R** to reset the wall.
+3. Each run logs frame timing (`Mean`, `P95`, `FPS`), physics CPU time, GC allocation, hit count, and sleeping/awake brick counts to the Console after the configured capture window (`20 s` default).
+
+### Automated 153-Run Suite
+- `Assets/SiegeBenchmark/SiegeExperimentRunner.cs` runs **18 experiment groups** (`51` configurations × `3` trials = `153` runs of `20 s` each), changing one parameter at a time while holding all other baseline values fixed.
+- Output CSV: `Experiments/siege_experiment_results_20261221_095900.csv`
+- Key Unity Profiler markers: `FixedUpdate.PhysicsFixedUpdate` → `Physics.Simulate` (in **Window → Analysis → Profiler** → **CPU Usage**).
+
+## Key Results (8,640-Brick Baseline)
+
+| Optimization / Factor | Comparison | Mean Frame Time | Speedup / Impact |
+| :--- | :--- | :--- | :--- |
+| **WallScale** | `1,920` vs `21,504` bricks | `6.95 ms` vs `765.87 ms` | **110.2×** frame (`977.1×` physics) |
+| **BrickCollider** | `SingleBox` vs `CompoundBox_4` | `39.46 ms` vs `984.87 ms` | **24.96×** faster |
+| **ButtressCount** | `4` vs `0` static buttresses | `21.28 ms` vs `178.21 ms` | **8.37×** faster (`4.2% → 68.0%` asleep) |
+| **FixedTimestep** | `0.04 s` vs `0.02 s` | `24.62 ms` vs `59.09 ms` | **2.40×** faster |
+| **BrickInterpolation** | `None` vs `Interpolate` | `46.28 ms` vs `101.94 ms` | **2.20×** slower when enabled |
+| **StaggerRows** | `On` vs `Off` | `67.71 ms` vs `121.74 ms` | **1.80×** faster |
+| **PreventSleeping** | `False` vs `True` | `51.25 ms` vs `74.20 ms` | **+44.8%** cost when disabled |
+
+## Repository Structure
+
+```text
+Term Project/
+├── Assets/Scenes/PolylisedSiegeBenchmark.unity   # Main benchmark scene
+├── Assets/SiegeBenchmark/                        # Benchmark & experiment runner scripts
+├── Experiments/
+│   └── siege_experiment_results_20261221_095900.csv
+├── Docs/                                         # Report, presentation & report images
+└── README.md
+```
+
+- **Course:** SWE585: Game Programming
+- **Author:** Batur Karakaya
